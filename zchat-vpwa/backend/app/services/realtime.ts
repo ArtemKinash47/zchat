@@ -42,6 +42,7 @@ export function messageToJson(m: Message, me: { id: number; nickname: string | n
     sender: a ? [a.firstName, a.lastName].filter(Boolean).join(' ') || a.nickname || a.email : 'Unknown',
   }
 }
+
 export async function sendMessage(me: User, type: ChatType, chatId: number, raw: unknown) {
   const content = String(raw ?? '').trim()
   if (!content) throw new Error('Empty message')
@@ -60,4 +61,43 @@ export async function sendMessage(me: User, type: ChatType, chatId: number, raw:
     type, chatId, message: messageToJson(message, users.find((u) => u.id === uid)!),
   }))
   return messageToJson(message, me)
+}
+
+const MAX_DRAFT_LEN = 2000
+export async function broadcastTyping(
+  me: User,
+  type: ChatType,
+  chatId: number,
+  raw: unknown,
+) {
+  if (type !== 'direct' && type !== 'channel') throw new Error('Invalid chat type')
+  const content = String(raw ?? '').slice(0, MAX_DRAFT_LEN)
+  const ids = await recipientIds(type, chatId)
+  if (!ids.includes(me.id)) throw new Error('Access denied')
+
+  const recipients = ids.filter((id) => id !== me.id)
+  if (recipients.length === 0) return { ok: true }
+
+  emitToUsers(recipients, 'typing:update', () => ({
+    type,
+    chatId,
+    userId: me.id,
+    nickname: me.nickname ?? me.email,
+    content,
+  }))
+  return { ok: true }
+}
+
+export async function broadcastTypingStop(me: User, type: ChatType, chatId: number) {
+  if (type !== 'direct' && type !== 'channel') throw new Error('Invalid chat type')
+  const ids = await recipientIds(type, chatId)
+  if (!ids.includes(me.id)) throw new Error('Access denied')
+
+  const recipients = ids.filter((id) => id !== me.id)
+  if (recipients.length === 0) return { ok: true }
+
+  emitToUsers(recipients, 'typing:stop', () => ({
+    type, chatId, userId: me.id,
+  }))
+  return { ok: true }
 }

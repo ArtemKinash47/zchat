@@ -11,20 +11,14 @@
               <img src="https://cdn.quasar.dev/img/avatar4.jpg" />
             </q-avatar>
           </q-btn>
-          <Settings />
+          <Settings @status-change="onStatusChange" />
         </div>
       </q-toolbar>
     </q-header>
 
     <q-drawer v-model="leftDrawerOpen" show-if-above bordered>
       <div class="column fit">
-        <q-tabs
-          v-model="tab"
-          align="justify"
-          narrow-indicator
-          no-caps
-          class="col-auto"
-        >
+        <q-tabs v-model="tab" align="justify" narrow-indicator no-caps class="col-auto">
           <q-tab class="text-accent" name="Direct Messages" label="Direct Messages" />
           <q-tab class="text-secondary" name="Channels" label="Channels" />
         </q-tabs>
@@ -80,7 +74,7 @@
     </q-drawer>
 
     <q-page-container>
-      <slot />  
+      <slot />
     </q-page-container>
 
     <MyProfile v-model="profileWindowOpen" />
@@ -141,7 +135,7 @@
             </q-select>
           </q-tab-panel>
           <q-tab-panel name="two">
-           <q-input
+            <q-input
               outlined
               v-model="text_300"
               bottom-slots
@@ -152,7 +146,7 @@
             >
             </q-input>
             <div class="q-pa-md">
-              <q-option-group :options="options" type="radio" v-model="group" style="display: flex;" />
+              <q-option-group :options="options" type="radio" v-model="group" style="display: flex" />
             </div>
             <q-select
               outlined
@@ -203,30 +197,30 @@
               </template>
             </q-select>
             <div class="channel-members-scroll q-pa-md">
-                <div class="channel-members">
-                  <div
-                    v-for="member in selectedChannelMembers"
-                    :key="member.nickname"
-                    class="selected-channel-member"
-                  >
-                    <q-avatar size="40px">
-                      <img :alt="`${member.nickname} avatar`" :src="member.avatar" />
-                      <q-tooltip anchor="bottom middle" self="top middle" :offset="[0, 8]">
-                        {{ member.nickname }}
-                      </q-tooltip>
-                    </q-avatar>
-                    <q-btn
-                      class="remove-channel-member"
-                      round
-                      dense
-                      size="xs"
-                      color="negative"
-                      icon="close"
-                      :aria-label="`Remove ${member.nickname}`"
-                      @click="removeChannelMember(member.nickname)"
-                    />
-                  </div>
+              <div class="channel-members">
+                <div
+                  v-for="member in selectedChannelMembers"
+                  :key="member.nickname"
+                  class="selected-channel-member"
+                >
+                  <q-avatar size="40px">
+                    <img :alt="`${member.nickname} avatar`" :src="member.avatar" />
+                    <q-tooltip anchor="bottom middle" self="top middle" :offset="[0, 8]">
+                      {{ member.nickname }}
+                    </q-tooltip>
+                  </q-avatar>
+                  <q-btn
+                    class="remove-channel-member"
+                    round
+                    dense
+                    size="xs"
+                    color="negative"
+                    icon="close"
+                    :aria-label="`Remove ${member.nickname}`"
+                    @click="removeChannelMember(member.nickname)"
+                  />
                 </div>
+              </div>
             </div>
             <div class="row justify-end q-mt-md">
               <q-btn
@@ -242,43 +236,38 @@
     </q-dialog>
   </q-layout>
 </template>
+
 <script setup>
-import { computed, provide, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, provide, ref, onMounted, onBeforeUnmount } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { useQuasar } from 'quasar'
 import ChatLink from '@/components/ChatLink.vue'
 import ChannelLink from '@/components/ChannelLink.vue'
 import MyProfile from '@/components/MyProfile.vue'
 import Settings from '@/components/Settings.vue'
-import { onMounted } from 'vue'
-import { useQuasar } from 'quasar'
-import { onBeforeUnmount } from 'vue'
-import { useRoute } from 'vue-router'
 import realtime from '@/services/RealtimeService'
+
 const $q = useQuasar()
 const route = useRoute()
-const onlineIds = ref(new Set())
-
 const router = useRouter()
+
+const onlineStatuses = ref(new Map())
+
 const text_200 = ref('')
 const text_300 = ref('')
-const dense = ref(false)
 const text_400 = ref('')
+const dense = ref(false)
 const selectedChannelMembers = ref([])
 const chatLinks = ref([])
 const channelLinks = ref([])
 
 async function loadChats() {
-  const token = localStorage.getItem('token')
-  console.log('token:', token)
-
   try {
     const res = await fetch('http://localhost:3333/api/v1/account/chats', {
       headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
     })
-    console.log('status:', res.status)
-    const data = await res.json()
-    console.log('data:', data)
     if (!res.ok) return
+    const data = await res.json()
 
     const keep = (list, c) => {
       const old = list.value.find((o) => o.id === c.id)
@@ -295,8 +284,6 @@ async function loadChats() {
   }
 }
 
-onMounted(loadChats)
-
 const options_fill = ref([])
 let userSearchRequest = 0
 
@@ -305,41 +292,29 @@ async function filterFn(val, update) {
   const requestId = ++userSearchRequest
 
   if (!search) {
-    update(() => {
-      options_fill.value = []
-    })
+    update(() => { options_fill.value = [] })
     return
   }
 
   try {
     const token = localStorage.getItem('token')
-    if (!token) {
-      throw new Error('You are signed out. Sign in again to search users.')
-    }
+    if (!token) throw new Error('You are signed out. Sign in again to search users.')
 
     const res = await fetch(
       `http://localhost:3333/api/v1/account/users?search=${encodeURIComponent(search)}`,
       { headers: { Authorization: `Bearer ${token}` } },
     )
     const body = await res.json()
-    if (res.status === 401) {
-      throw new Error('Your session expired. Sign in again to search users.')
-    }
-    if (!res.ok) {
-      throw new Error(body.errors?.[0]?.message || body.message || `User search failed (${res.status})`)
-    }
+    if (res.status === 401) throw new Error('Your session expired. Sign in again to search users.')
+    if (!res.ok) throw new Error(body.errors?.[0]?.message || body.message || `User search failed (${res.status})`)
 
     if (requestId === userSearchRequest) {
-      update(() => {
-        options_fill.value = body.nicknames
-      })
+      update(() => { options_fill.value = body.nicknames })
     }
   } catch (e) {
     console.error('User search failed:', e)
     if (requestId === userSearchRequest) {
-      update(() => {
-        options_fill.value = []
-      })
+      update(() => { options_fill.value = [] })
       $q.notify({
         type: 'negative',
         message: e instanceof TypeError
@@ -350,37 +325,25 @@ async function filterFn(val, update) {
   }
 }
 
-function setModel (val) {
-  text_400.value = val.slice(0, 67)
-}
-
-function setChatInput(val) {
-  text_200.value = val.slice(0, 67)
-}
+function setModel(val) { text_400.value = val.slice(0, 67) }
+function setChatInput(val) { text_200.value = val.slice(0, 67) }
 
 function getAvatarUrl(nickname) {
-  const hash = [...nickname.toLowerCase()].reduce((value, character) => value + character.charCodeAt(0), 0)
+  const hash = [...nickname.toLowerCase()].reduce((v, c) => v + c.charCodeAt(0), 0)
   return `https://cdn.quasar.dev/img/avatar${(hash % 6) + 1}.jpg`
 }
 
-function addChannelMember () {
+function addChannelMember() {
   const nickname = text_400.value.trim()
   if (!nickname) return
-
-  if (!selectedChannelMembers.value.some(member => member.nickname === nickname)) {
-    selectedChannelMembers.value.push({
-      nickname,
-      avatar: getAvatarUrl(nickname),
-    })
+  if (!selectedChannelMembers.value.some((m) => m.nickname === nickname)) {
+    selectedChannelMembers.value.push({ nickname, avatar: getAvatarUrl(nickname) })
   }
-
   text_400.value = ''
 }
 
-function removeChannelMember (nickname) {
-  selectedChannelMembers.value = selectedChannelMembers.value.filter(
-    member => member.nickname !== nickname,
-  )
+function removeChannelMember(nickname) {
+  selectedChannelMembers.value = selectedChannelMembers.value.filter((m) => m.nickname !== nickname)
 }
 
 async function addChat() {
@@ -448,10 +411,7 @@ async function createChannel() {
   try {
     const res = await fetch('http://localhost:3333/api/v1/account/channels', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({
         name,
         isPrivate: group.value === 'private',
@@ -459,9 +419,7 @@ async function createChannel() {
       }),
     })
     const body = await res.json()
-    if (!res.ok) {
-      throw new Error(body.errors?.[0]?.message || body.message || 'Could not create channel')
-    }
+    if (!res.ok) throw new Error(body.errors?.[0]?.message || body.message || 'Could not create channel')
 
     const channel = body.channel
     channelLinks.value.push(channel)
@@ -486,11 +444,10 @@ async function createChannel() {
 const tab = ref('Direct Messages')
 
 const sortedChatLinks = computed(() =>
-  [...chatLinks.value].sort((first, second) => Number(second.new) - Number(first.new)),
+  [...chatLinks.value].sort((a, b) => Number(b.new) - Number(a.new)),
 )
-
 const sortedChannelLinks = computed(() =>
-  [...channelLinks.value].sort((first, second) => Number(second.new) - Number(first.new)),
+  [...channelLinks.value].sort((a, b) => Number(b.new) - Number(a.new)),
 )
 
 provide('channelLinks', channelLinks)
@@ -501,76 +458,94 @@ const profileWindowOpen = ref(false)
 const addChatOpen = ref(false)
 const tab_addChat = ref('one')
 
-function openAddChat() {
-  addChatOpen.value = true
-}
+function openAddChat() { addChatOpen.value = true }
 
 async function clearChatUnread(chatId) {
   const chat = chatLinks.value.find(({ id }) => id === chatId)
-  if (chat) {
-    chat.unreadCount = 0
-    if (!chat.new) return
-
-    try {
-      const res = await fetch(`http://localhost:3333/api/v1/account/chats/${chat.id}/read`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-      })
-      if (!res.ok) throw new Error(`Could not mark chat as read (${res.status})`)
-      chat.new = false
-    } catch (error) {
-      console.error('Mark chat as read failed:', error)
-      $q.notify({ type: 'negative', message: error.message })
-    }
+  if (!chat) return
+  chat.unreadCount = 0
+  if (!chat.new) return
+  try {
+    const res = await fetch(`http://localhost:3333/api/v1/account/chats/${chat.id}/read`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+    })
+    if (!res.ok) throw new Error(`Could not mark chat as read (${res.status})`)
+    chat.new = false
+  } catch (error) {
+    console.error('Mark chat as read failed:', error)
+    $q.notify({ type: 'negative', message: error.message })
   }
 }
 
 async function clearChannelUnread(channelId) {
   const channel = channelLinks.value.find(({ id }) => id === channelId)
-  if (channel) {
-    channel.unreadCount = 0
-    if (!channel.new) return
-
-    try {
-      const res = await fetch(`http://localhost:3333/api/v1/account/channels/${channel.id}/read`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-      })
-      if (!res.ok) throw new Error(`Could not mark channel as read (${res.status})`)
-      channel.new = false
-    } catch (error) {
-      console.error('Mark channel as read failed:', error)
-      $q.notify({ type: 'negative', message: error.message })
-    }
+  if (!channel) return
+  channel.unreadCount = 0
+  if (!channel.new) return
+  try {
+    const res = await fetch(`http://localhost:3333/api/v1/account/channels/${channel.id}/read`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+    })
+    if (!res.ok) throw new Error(`Could not mark channel as read (${res.status})`)
+    channel.new = false
+  } catch (error) {
+    console.error('Mark channel as read failed:', error)
+    $q.notify({ type: 'negative', message: error.message })
   }
 }
 
-function toggleLeftDrawer() {
-  leftDrawerOpen.value = !leftDrawerOpen.value
-}
+function toggleLeftDrawer() { leftDrawerOpen.value = !leftDrawerOpen.value }
+
 const group = ref('public')
 const options = [
-  { label: 'Public',value: 'public', color: 'positive'},
-  { label: 'Private',value: 'private', color: 'negative' },
+  { label: 'Public', value: 'public', color: 'positive' },
+  { label: 'Private', value: 'private', color: 'negative' },
 ]
+
 function upsertChannel(channel) {
   const existing = channelLinks.value.find((c) => c.id === channel.id)
   if (existing) Object.assign(existing, channel)
   else channelLinks.value.push(channel)
 }
 provide('upsertChannel', upsertChannel)
+
+function statusToNumber(status) {
+  if (status === 'online') return 1
+  if (status === 'dnd') return -1
+  return 0
+}
+
 function applyPresence() {
-  for (const c of chatLinks.value) c.isOnline = onlineIds.value.has(c.userId) ? 1 : 0
+  for (const c of chatLinks.value) {
+    c.isOnline = statusToNumber(onlineStatuses.value.get(Number(c.userId)))
+  }
   for (const ch of channelLinks.value) {
-    for (const u of ch.usersList ?? []) u.isOnline = onlineIds.value.has(u.id) ? 1 : 0
-    ch.onlineCount = (ch.usersList ?? []).filter((u) => u.isOnline === 1).length
+    for (const u of ch.usersList ?? []) {
+      u.isOnline = statusToNumber(onlineStatuses.value.get(Number(u.id)))
+    }
+    ch.onlineCount = (ch.usersList ?? []).filter((u) => u.isOnline !== 0).length
   }
 }
 
 const presence = {
-  here: (ids) => { onlineIds.value = new Set(ids); applyPresence() },
-  joining: (id) => { onlineIds.value = new Set([...onlineIds.value, id]); applyPresence() },
-  leaving: (id) => { const s = new Set(onlineIds.value); s.delete(id); onlineIds.value = s; applyPresence() },
+  here: (ids) => {
+    const map = new Map(ids.map((id) => [id, 'online']))
+    map.set(Number(localStorage.getItem('userId')), 'online')
+    onlineStatuses.value = map
+    applyPresence()
+  },
+  joining: (id) => {
+    onlineStatuses.value.set(id, 'online')
+    onlineStatuses.value = new Map(onlineStatuses.value)
+    applyPresence()
+  },
+  leaving: (id) => {
+    onlineStatuses.value.delete(id)
+    onlineStatuses.value = new Map(onlineStatuses.value)
+    applyPresence()
+  },
 }
 
 async function onChatsChanged() {
@@ -582,17 +557,71 @@ async function onChatsChanged() {
   }
 }
 
+async function onStatusChange(status) {
+  const previous = localStorage.getItem('myStatus') || 'online'
+  localStorage.setItem('myStatus', status)
+
+  try {
+    if (status === 'offline') {
+      await realtime.leave()
+      return
+    }
+
+    const wasOffline = previous === 'offline'
+    if (!realtime.channel) {
+      await realtime.join(Number(localStorage.getItem('userId')), presence)
+      await loadChats()
+    } else {
+
+      await realtime.updateStatus(status)
+    }
+
+    if (wasOffline) realtime.requestSync()
+  } catch (e) {
+    console.error('[socket] status change failed', e)
+  }
+}
+
 let offChanged = null
+let offStatusChanged = null
+let offStatusesSync = null
+
 onMounted(async () => {
   offChanged = realtime.on('chats:changed', onChatsChanged)
+
+  offStatusChanged = realtime.on('status:changed', ({ id, status }) => {
+    if (!onlineStatuses.value.has(id)) return
+    onlineStatuses.value.set(id, status)
+    onlineStatuses.value = new Map(onlineStatuses.value)
+    applyPresence()
+  })
+
+  offStatusesSync = realtime.on('statuses:sync', (list) => {
+    for (const { id, status } of list) {
+      if (onlineStatuses.value.has(id)) {
+        onlineStatuses.value.set(id, status)
+      }
+    }
+    onlineStatuses.value = new Map(onlineStatuses.value)
+    applyPresence()
+  })
+
+  const savedStatus = localStorage.getItem('myStatus') || 'online'
+  if (savedStatus === 'offline') return
+
   try {
     await realtime.join(Number(localStorage.getItem('userId')), presence)
+    await loadChats()
   } catch (e) {
     console.error('[socket]', e)
   }
 })
-onBeforeUnmount(() => offChanged?.())
 
+onBeforeUnmount(() => {
+  offChanged?.()
+  offStatusChanged?.()
+  offStatusesSync?.()
+})
 </script>
 
 <style scoped>
@@ -611,26 +640,22 @@ onBeforeUnmount(() => offChanged?.())
   overflow-x: auto;
   overflow-y: hidden;
 }
-
 .channel-members {
   display: flex;
   flex-wrap: nowrap;
   width: max-content;
   gap: 12px;
 }
-
 .selected-channel-member {
   position: relative;
   flex: 0 0 auto;
 }
-
 .remove-channel-member {
   position: absolute;
   top: -6px;
   right: -6px;
   z-index: 1;
 }
-
 .add-chat-card {
   width: 520px;
   max-width: 92vw;

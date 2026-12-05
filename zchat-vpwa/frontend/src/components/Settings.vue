@@ -20,6 +20,7 @@
                 type="radio"
                 v-model="group"
                 style="display: flex"
+                @update:model-value="onStatusChange"
               />
             </div>
           </q-item>
@@ -46,17 +47,28 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/stores/auth'
 import realtime from '@/services/RealtimeService'
 import { Dark } from 'quasar'
 
-
+const emit = defineEmits(['status-change'])
 const router = useRouter()
 const group = ref('onl')
 const { logout } = useAuth()
 const direct = ref(false)
+
+onMounted(() => {
+  const saved = localStorage.getItem('myStatus') || 'online'
+  group.value = saved === 'dnd' ? 'dnd' : saved === 'offline' ? 'offl' : 'onl'
+})
+
+function onStatusChange(value) {
+  const status = value === 'onl' ? 'online' : value === 'offl' ? 'offline' : 'dnd'
+  emit('status-change', status)
+}
+
 async function onItemClick() {
   Dark.set(false)
   try {
@@ -67,13 +79,13 @@ async function onItemClick() {
   logout()
   localStorage.removeItem('token')
   localStorage.removeItem('userId')
+  localStorage.removeItem('myStatus')
   router.push('/auth')
 }
 
-
 const options = [
-  { label: 'Online', value: 'onl', color: 'positive'},
-  { label: 'Offline', value: 'offl', color: 'grey'},
+  { label: 'Online', value: 'onl', color: 'positive' },
+  { label: 'Offline', value: 'offl', color: 'grey' },
   { label: 'Do Not Disturb', value: 'dnd', color: 'negative' },
 ]
 </script>

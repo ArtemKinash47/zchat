@@ -35,6 +35,7 @@ export default class ChatsController {
         const other = chat.userId1 === me.id ? chat.chatter2 : chat.chatter1
         return {
           id: chat.id,
+          userId: other.id,  
           name: [other.firstName, other.lastName].filter(Boolean).join(' ') || other.nickname,
           hasNickname: true,
           nickname: other.nickname,
@@ -98,6 +99,7 @@ export default class ChatsController {
     return {
       chat: {
         id: chat.id,
+        userId: other.id,
         name: [other.firstName, other.lastName].filter(Boolean).join(' ') || other.nickname,
         hasNickname: true,
         nickname: other.nickname,
@@ -343,12 +345,6 @@ export default class ChatsController {
     const targetUser = await db.from('channel_users').where('channel_id', channelId).where('user_id', target.id).first()
 
     if (!targetUser) return response.notFound({message: 'user has not been found'})
-
-    await db
-      .from('channel_users')
-      .where('channel_id', channelId)
-      .where('user_id', target.id)
-      .delete()
 
     const systemMessage = await db.transaction(async (trx) => {
       await trx.from('channel_users').where('channel_id', channelId).where('user_id', target.id).delete()

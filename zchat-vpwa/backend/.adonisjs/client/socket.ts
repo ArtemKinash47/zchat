@@ -10,6 +10,10 @@ export interface AppSocket {
 
       readonly handlers: {
 
+        readonly 'updateStatus': 'updateStatus'
+
+        readonly 'syncStatuses': 'syncStatuses'
+
       }
 
     }
@@ -27,6 +31,10 @@ export interface AppSocket {
       readonly handlers: {
 
         readonly 'sendMessage': 'send'
+
+        readonly 'typing:update': 'typingUpdate'
+
+        readonly 'typing:stop': 'typingStop'
 
       }
 
