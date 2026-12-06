@@ -292,40 +292,41 @@ function onSocketMessage({ type, chatId, message }) {
   const key = `${type}:${chatId}`
   addMessage(key, message)
 
-  if (activeConversation.value?.key !== key && !message.mine) {
+  if (!message.mine) {
+    const isActiveConversation = activeConversation.value?.key === key
     const link = (type === 'channel' ? channelLinks : chatLinks).value.find((c) => c.id === chatId)
-    if (link) link.unreadCount = (link.unreadCount ?? 0) + 1
+    if (!isActiveConversation && link) {
+      link.unreadCount = (link.unreadCount ?? 0) + 1
+    }
 
     const mentionsOnly = localStorage.getItem('mentionsOnlyNotifications') === 'true'
-    if (
-      localStorage.getItem('myStatus') !== 'dnd' &&
-      (!mentionsOnly || message.mentionsMe)
-    ) {
-      const title =
-        type === 'channel'
-          ? link?.name
-            ? `New message in #${link.name}`
-            : 'New channel message'
-          : 'New direct message'
-      const body = `${message.sender}: ${message.content}`
+    if (localStorage.getItem('myStatus') === 'dnd' || (mentionsOnly && !message.mentionsMe)) {
+      return
+    }
 
-      if ($q.appVisible) {
-        $q.notify({
-          type: 'info',
-          position: 'top-right',
-          timeout: 5000,
-          caption: title,
-          message: body,
-        })
-      } else if (window.Notification?.permission === 'granted') {
-        try {
-          new window.Notification(title, {
-            body,
-          })
-        } catch (error) {
-          console.error('Could not show browser notification:', error)
-        }
+    const title =
+      type === 'channel'
+        ? link?.name
+          ? `New message in #${link.name}`
+          : 'New channel message'
+        : 'New direct message'
+    const body = `${message.sender}: ${message.content}`
+    const pageFocused = document.visibilityState === 'visible' && document.hasFocus()
+
+    if (!pageFocused && window.Notification?.permission === 'granted') {
+      try {
+        new window.Notification(title, { body })
+      } catch (error) {
+        console.error('Could not show browser notification:', error)
       }
+    } else if (pageFocused && !isActiveConversation) {
+      $q.notify({
+        type: 'info',
+        position: 'top-right',
+        timeout: 5000,
+        caption: title,
+        message: body,
+      })
     }
   }
 }

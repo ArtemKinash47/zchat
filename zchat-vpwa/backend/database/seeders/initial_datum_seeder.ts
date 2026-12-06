@@ -31,10 +31,7 @@ export default class extends BaseSeeder {
     ]
     for (const [a, b] of pairs) {
       const [u1, u2] = a.id < b.id ? [a, b] : [b, a]
-      const chat = await DirectChat.firstOrCreate(
-        { userId1: u1.id, userId2: u2.id },
-        { new: true }
-      )
+      const chat = await DirectChat.firstOrCreate({ userId1: u1.id, userId2: u2.id })
       const count = await Message.query()
         .where('channelId', chat.id)
         .where('chatType', true)

@@ -88,29 +88,18 @@ export class DirectChatUserSchema extends BaseModel {
 }
 
 export class DirectChatSchema extends BaseModel {
-  static $columns = ['createdAt', 'id', 'new', 'updatedAt', 'userId1', 'userId2'] as const
+  static $columns = ['createdAt', 'id', 'updatedAt', 'userId1', 'userId2'] as const
   $columns = DirectChatSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime | null
   @column({ isPrimary: true })
   declare id: number
-  @column()
-  declare new: boolean | null
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
   @column()
   declare userId1: number
   @column()
   declare userId2: number
-}
-
-export class DirectedToSchema extends BaseModel {
-  static $columns = ['mId', 'uId'] as const
-  $columns = DirectedToSchema.$columns
-  @column({ isPrimary: true })
-  declare mId: number
-  @column()
-  declare uId: number
 }
 
 export class KickDirectionSchema extends BaseModel {
