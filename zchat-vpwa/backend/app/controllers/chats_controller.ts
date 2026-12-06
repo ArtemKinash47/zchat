@@ -10,6 +10,11 @@ export default class ChatsController {
   async index({ auth }: HttpContext) {
     const me = auth.use('api').getUserOrFail()
 
+    const affectedUserIds = await this.deleteInactiveChannels()
+    if (affectedUserIds.length) {
+      emitToUsers(affectedUserIds, 'chats:changed', () => ({}))
+    }
+
     const channels = await me.related('channels').query().wherePivot('is_banned', false)
     const directChats = await DirectChat.query()
       .where('userId1', me.id)
@@ -48,6 +53,46 @@ export default class ChatsController {
       channels: await Promise.all(channels.map((c) => this.channelPayload(c, me))),
     }
   }
+
+  private async deleteInactiveChannels() {
+    return db.transaction(async (trx) => {
+      const staleChannels = await trx
+        .from('channels')
+        .whereRaw(
+          `COALESCE(
+            (
+              SELECT MAX(datetime(messages.created_at))
+              FROM messages
+              WHERE messages.channel_id = channels.id
+                AND messages.chat_type = ?
+            ),
+            datetime(channels.created_at)
+          ) < datetime('now', '-30 days')`,
+          [false]
+        )
+        .select('channels.id')
+
+      const channelIds = staleChannels.map(({ id }) => Number(id))
+      if (!channelIds.length) return []
+
+      const members = await trx
+        .from('channel_users')
+        .whereIn('channel_id', channelIds)
+        .select('user_id')
+
+      await trx
+        .from('messages')
+        .whereIn('channel_id', channelIds)
+        .where('chat_type', false)
+        .delete()
+      await trx.from('kick_directions').whereIn('channel_id', channelIds).delete()
+      await trx.from('channel_users').whereIn('channel_id', channelIds).delete()
+      await trx.from('channels').whereIn('id', channelIds).delete()
+
+      return [...new Set(members.map(({ user_id }) => Number(user_id)))]
+    })
+  }
+
   async storeDirect({ auth, request, response }: HttpContext) {
     const me = auth.use('api').getUserOrFail()
     const nickname = String(request.input('nickname', '')).trim().replace(/^@/, '')

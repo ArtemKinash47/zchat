@@ -1,5 +1,5 @@
 <template>
-  <q-dialog v-model="isOpen" :maximized="$q.screen.lt.sm">
+  <q-dialog v-model="isOpen" :maximized="$q.screen.lt.sm" @show="loadProfile">
     <q-card class="profile-card">
       <q-card-section class="row items-center q-pb-none">
         <div class="text-h6">Profile</div>
@@ -7,95 +7,44 @@
         <q-btn icon="close" flat round dense v-close-popup aria-label="Close profile" />
       </q-card-section>
       <q-card-section class="profile-fields column items-center">
-        <q-avatar size="72px" color="primary" text-color="white">
-          <img src="https://cdn.quasar.dev/img/avatar4.jpg" />
-        </q-avatar>
-        <q-input
-          v-model="name"
-          clearable
-          clear-icon="close"
-          filled
-          lazy-rules
-          counter
-          maxlength="20"
-          :rules="[(val) => (val && val.trim().length >= 5) || 'Minimum 5 symbols']"
-          color="secondary"
-          label="Name"
-          class="profile-input"
-        />
-        <q-input
-          v-model="surname"
-          clearable
-          clear-icon="close"
-          filled
-          lazy-rules
-          counter
-          maxlength="20"
-          :rules="[(val) => (val && val.trim().length >= 5) || 'Minimum 5 symbols']"
-          color="secondary"
-          label="Surname"
-          class="profile-input"
-        />
-        <q-input
-          v-model="nickname"
-          clearable
-          clear-icon="close"
-          filled
-          lazy-rules
-          counter
-          maxlength="20"
-          :rules="[(val) => (val && val.trim().length >= 5) || 'Minimum 5 symbols']"
-          color="secondary"
-          label="Nickname"
-          class="profile-input"
-        />
-        <q-input
-          v-model="email"
-          clearable
-          clear-icon="close"
-          filled
-          lazy-rules
-          counter
-          maxlength="20"
-          :rules="[(val) => (val && val.trim().length >= 5) || 'Minimum 5 symbols']"
-          color="secondary"
-          label="Email"
-          type="email"
-          class="profile-input"
-        />
-        <q-input
-          v-model="password"
-          filled
-          lazy-rules
-          counter
-          maxlength="30"
-          :rules="[(val) => (val && val.trim().length >= 5) || 'Minimum 5 symbols']"
-          :type="isPwd ? 'password' : 'text'"
-          hint="Enter your password to save changes"
-          class="profile-input"
-        >
-        </q-input>
-        <q-input
-          v-model="passwordConf"
-          filled
-          lazy-rules
-          counter
-          maxlength="30"
-          :rules="[(val) => (val && val.trim().length >= 5) || 'Minimum 5 symbols']"
-          :type="isPwdConf ? 'password' : 'text'"
-          hint="Confirm your password to save changes"
-          class="profile-input"
-        >
-          <template #append>
-            <q-icon
-              :name="isPwdConf ? 'visibility_off' : 'visibility'"
-              class="cursor-pointer"
-              @click="isPwdConf = !isPwdConf"
-            />
-          </template>
-        </q-input>
-        <q-btn color="positive" label="Save Changes" v-close-popup />
-        <q-btn color="negative" label="Discard Changes" v-close-popup />
+        <div v-if="loading" class="text-grey-7">Loading profile...</div>
+        <div v-else-if="profileError" class="text-negative" role="alert">
+          {{ profileError }}
+        </div>
+        <template v-else-if="profile">
+          <q-input
+            :model-value="profile.firstName || 'Not provided'"
+            readonly
+            filled
+            color="secondary"
+            label="Name"
+            class="profile-input"
+          />
+          <q-input
+            :model-value="profile.lastName || 'Not provided'"
+            readonly
+            filled
+            color="secondary"
+            label="Surname"
+            class="profile-input"
+          />
+          <q-input
+            :model-value="profile.nickname || 'Not provided'"
+            readonly
+            filled
+            color="secondary"
+            label="Nickname"
+            class="profile-input"
+          />
+          <q-input
+            :model-value="profile.email || 'Not provided'"
+            readonly
+            filled
+            color="secondary"
+            label="Email"
+            class="profile-input"
+          />
+        </template>
       </q-card-section>
     </q-card>
   </q-dialog>
@@ -105,14 +54,43 @@
 import { ref } from 'vue'
 
 const isOpen = defineModel({ type: Boolean, default: false })
+const profile = ref(null)
+const loading = ref(false)
+const profileError = ref('')
 
-const name = ref('Josh')
-const surname = ref('Giddey')
-const nickname = ref('jd')
-const email = ref('josh.giddey@example.com')
-const password = ref('')
-const passwordConf = ref('')
-const isPwdConf = ref(true)
+async function loadProfile() {
+  const token = localStorage.getItem('token')
+  if (!token) {
+    profileError.value = 'Sign in to view your profile.'
+    return
+  }
+
+  loading.value = true
+  profileError.value = ''
+  profile.value = null
+
+  try {
+    const response = await fetch('http://localhost:3333/api/v1/account/profile', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const result = await response.json()
+    if (!response.ok) {
+      throw new Error(
+        result.errors?.[0]?.message ||
+          result.message ||
+          `Profile request failed (${response.status})`,
+      )
+    }
+
+    profile.value = result.data ?? result
+  } catch (error) {
+    console.error('Loading profile failed:', error)
+    profileError.value =
+      error instanceof TypeError ? 'Could not connect to the server.' : error.message
+  } finally {
+    loading.value = false
+  }
+}
 </script>
 
 <style scoped>
