@@ -287,12 +287,46 @@ function addMessage(key, raw) {
 function pushMessage(conv, systemMessage) {
   addMessage(conv.key, systemMessage)
 }
+
 function onSocketMessage({ type, chatId, message }) {
   const key = `${type}:${chatId}`
   addMessage(key, message)
+
   if (activeConversation.value?.key !== key && !message.mine) {
     const link = (type === 'channel' ? channelLinks : chatLinks).value.find((c) => c.id === chatId)
     if (link) link.unreadCount = (link.unreadCount ?? 0) + 1
+
+    const mentionsOnly = localStorage.getItem('mentionsOnlyNotifications') === 'true'
+    if (
+      localStorage.getItem('myStatus') !== 'dnd' &&
+      (!mentionsOnly || message.mentionsMe)
+    ) {
+      const title =
+        type === 'channel'
+          ? link?.name
+            ? `New message in #${link.name}`
+            : 'New channel message'
+          : 'New direct message'
+      const body = `${message.sender}: ${message.content}`
+
+      if ($q.appVisible) {
+        $q.notify({
+          type: 'info',
+          position: 'top-right',
+          timeout: 5000,
+          caption: title,
+          message: body,
+        })
+      } else if (window.Notification?.permission === 'granted') {
+        try {
+          new window.Notification(title, {
+            body,
+          })
+        } catch (error) {
+          console.error('Could not show browser notification:', error)
+        }
+      }
+    }
   }
 }
 
@@ -699,6 +733,7 @@ const commandInfo = {
   '/cancel': 'Leave current channel / delete if admin',
   '/list': 'List all members of the chat/channel',
 }
+
 function pageStyleFn(offset) {
   return { height: `calc(100dvh - ${offset}px)` }
 }
@@ -787,11 +822,6 @@ onBeforeUnmount(() => {
 .message-input {
   flex: 0 0 auto;
   margin: 0 16px 12px;
-}
-.typing-indicator {
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 .typing-status {
   margin-inline: 16px;

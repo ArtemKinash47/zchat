@@ -26,12 +26,35 @@
           </q-item>
           <q-item class="settings-item">
             <div class="q-pa-lg">
-              <p>Filter out messages regarding only you</p>
+              <p>Only notify me when someone mentions me</p>
               <q-toggle
-                v-model="direct"
+                v-model="mentionsOnly"
                 color="secondary"
-                :label="direct ? 'Direct Messages Only' : 'All Messages'"
+                :label="mentionsOnly ? 'Mentions only' : 'All messages'"
+                @update:model-value="saveNotificationFilter"
               />
+            </div>
+          </q-item>
+          <q-item class="settings-item">
+            <div class="q-pa-md">
+              <p>Browser notifications</p>
+              <q-btn
+                v-if="notificationPermission === 'default'"
+                color="primary"
+                label="Enable notifications"
+                no-caps
+                @click="requestBrowserNotifications"
+              />
+              <div v-else-if="notificationPermission === 'granted'">
+                Notifications are enabled
+              </div>
+              <div v-else-if="notificationPermission === 'denied'">
+                Blocked by browser settings. Allow notifications for this site in your browser.
+              </div>
+              <div v-else>Browser notifications are not supported.</div>
+              <div v-if="notificationPermissionError" class="text-negative">
+                {{ notificationPermissionError }}
+              </div>
             </div>
           </q-item>
 
@@ -57,16 +80,36 @@ const emit = defineEmits(['status-change'])
 const router = useRouter()
 const group = ref('onl')
 const { logout } = useAuth()
-const direct = ref(false)
+const mentionsOnly = ref(false)
+const notificationPermission = ref('unsupported')
+const notificationPermissionError = ref('')
 
 onMounted(() => {
   const saved = localStorage.getItem('myStatus') || 'online'
   group.value = saved === 'dnd' ? 'dnd' : saved === 'offline' ? 'offl' : 'onl'
+  mentionsOnly.value = localStorage.getItem('mentionsOnlyNotifications') === 'true'
+  if ('Notification' in window) {
+    notificationPermission.value = window.Notification.permission
+  }
 })
 
 function onStatusChange(value) {
   const status = value === 'onl' ? 'online' : value === 'offl' ? 'offline' : 'dnd'
   emit('status-change', status)
+}
+
+function saveNotificationFilter(value) {
+  localStorage.setItem('mentionsOnlyNotifications', String(value))
+}
+
+async function requestBrowserNotifications() {
+  notificationPermissionError.value = ''
+  try {
+    notificationPermission.value = await window.Notification.requestPermission()
+  } catch (error) {
+    console.error('Requesting browser notification permission failed:', error)
+    notificationPermissionError.value = 'Could not request notification permission.'
+  }
 }
 
 async function onItemClick() {
